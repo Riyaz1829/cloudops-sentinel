@@ -6,5 +6,13 @@ __pycache__/
 *.pyo
 *.pyd
 .env
+.env.*
 .git/
 cloudops_backup_*.db
+
+# Never bake SQLite databases into the image. docker-compose.yml mounts
+# the real database at runtime, and the app creates an empty one if
+# none is mounted.
+*.db
+*.sqlite
+*.sqlite3
