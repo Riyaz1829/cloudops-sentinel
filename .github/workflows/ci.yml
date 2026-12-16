@@ -1,0 +1,95 @@
+# CloudOps Sentinel - Continuous Integration
+#
+# Runs on every push to main and every pull request targeting main.
+# Two independent jobs run in parallel:
+#   backend  -> installs Python dependencies and runs the Pytest suite
+#   frontend -> installs Node dependencies, runs ESLint and a production build
+#
+# No secrets, cloud resources or deployment steps are used. Backend tests
+# create a temporary SQLite database per test (see backend/tests/conftest.py),
+# so the real backend/cloudops.db is never needed or touched.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Allows running the workflow manually from the GitHub "Actions" tab.
+  workflow_dispatch:
+
+# Least privilege: the jobs only need to read the repository.
+permissions:
+  contents: read
+
+# If new commits arrive on the same branch or PR, cancel the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests (Python)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v6
+        with:
+          # Matches the version used in backend/Dockerfile.
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # requirements-dev.txt includes requirements.txt plus pytest and httpx.
+          pip install -r requirements-dev.txt
+
+      - name: Run tests
+        # "python -m pytest" adds the backend folder to the import path,
+        # which the tests need for imports such as "import database".
+        run: python -m pytest -v
+
+  frontend:
+    name: Frontend lint and build (Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          # Matches the version used in frontend/Dockerfile.
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        # npm ci installs exactly what package-lock.json specifies.
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Build for production
+        run: npm run build
