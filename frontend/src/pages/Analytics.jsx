@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Server,
@@ -45,6 +45,63 @@ const COLORS = {
 };
 
 const SLOW_RESPONSE_THRESHOLD = 1000;
+
+// Fetches everything the Analytics page needs. Pure data loading:
+// it performs no React state updates, so callers decide how and
+// whether to apply the result.
+async function loadAnalyticsData() {
+  const [
+    dashboardResponse,
+    applicationsResponse,
+    incidentsResponse,
+  ] = await Promise.all([
+    apiClient.get("/dashboard/summary"),
+    getApplications(),
+    getIncidents(),
+  ]);
+
+  const appList = applicationsResponse.applications || [];
+  const incidentList = incidentsResponse.incidents || [];
+
+  const historyResponses = await Promise.all(
+    appList.map(async (app) => {
+      try {
+        const response = await getHealthCheckHistory(app.id);
+
+        return {
+          applicationId: app.id,
+          applicationName: app.name,
+          healthChecks: response.health_checks || [],
+        };
+      } catch (historyError) {
+        console.error(
+          `Unable to load health history for application ${app.id}:`,
+          historyError
+        );
+
+        return {
+          applicationId: app.id,
+          applicationName: app.name,
+          healthChecks: [],
+        };
+      }
+    })
+  );
+
+  const allChecks = historyResponses.flatMap((item) =>
+    item.healthChecks.map((check) => ({
+      ...check,
+      applicationName: item.applicationName,
+    }))
+  );
+
+  return {
+    summary: dashboardResponse.data,
+    applications: appList,
+    incidents: incidentList,
+    healthChecks: allChecks,
+  };
+}
 
 function MetricCard({ title, value, subtitle, icon: Icon, color }) {
   return (
@@ -129,8 +186,39 @@ export default function Analytics() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const fetchAnalytics = useCallback(async (isRefresh = false) => {
+  // Incremented for every new request and on unmount. A response is only
+  // applied if it belongs to the latest request, so stale or post-unmount
+  // responses never overwrite newer state.
+  const requestIdRef = useRef(0);
+
+  // Runs one load and applies the result. All state updates here happen
+  // after an await, so it is safe to start from an effect.
+  const runRequest = useCallback(async (requestId) => {
     try {
+      const data = await loadAnalyticsData();
+
+      if (requestId !== requestIdRef.current) return;
+
+      setSummary(data.summary);
+      setApplications(data.applications);
+      setIncidents(data.incidents);
+      setHealthChecks(data.healthChecks);
+    } catch (err) {
+      if (requestId !== requestIdRef.current) return;
+
+      console.error("Analytics loading error:", err);
+      setError("Unable to load analytics. Please check your backend.");
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  // Used by the Retry / Refresh buttons and the auto-refresh interval.
+  const fetchAnalytics = useCallback(
+    (isRefresh = false) => {
       if (isRefresh) {
         setRefreshing(true);
       } else {
@@ -139,73 +227,29 @@ export default function Analytics() {
 
       setError("");
 
-      const [
-        dashboardResponse,
-        applicationsResponse,
-        incidentsResponse,
-      ] = await Promise.all([
-        apiClient.get("/dashboard/summary"),
-        getApplications(),
-        getIncidents(),
-      ]);
-
-      const appList = applicationsResponse.applications || [];
-      const incidentList = incidentsResponse.incidents || [];
-
-      const historyResponses = await Promise.all(
-        appList.map(async (app) => {
-          try {
-            const response = await getHealthCheckHistory(app.id);
-
-            return {
-              applicationId: app.id,
-              applicationName: app.name,
-              healthChecks: response.health_checks || [],
-            };
-          } catch (historyError) {
-            console.error(
-              `Unable to load health history for application ${app.id}:`,
-              historyError
-            );
-
-            return {
-              applicationId: app.id,
-              applicationName: app.name,
-              healthChecks: [],
-            };
-          }
-        })
-      );
-
-      const allChecks = historyResponses.flatMap((item) =>
-        item.healthChecks.map((check) => ({
-          ...check,
-          applicationName: item.applicationName,
-        }))
-      );
-
-      setSummary(dashboardResponse.data);
-      setApplications(appList);
-      setIncidents(incidentList);
-      setHealthChecks(allChecks);
-    } catch (err) {
-      console.error("Analytics loading error:", err);
-      setError("Unable to load analytics. Please check your backend.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      requestIdRef.current += 1;
+      return runRequest(requestIdRef.current);
+    },
+    [runRequest]
+  );
 
   useEffect(() => {
-    fetchAnalytics();
+    // Initial load: `loading` already starts as true and `error` as "",
+    // so no synchronous state update is needed before the request.
+    requestIdRef.current += 1;
+    runRequest(requestIdRef.current);
 
     const interval = setInterval(() => {
       fetchAnalytics(true);
     }, 60000);
 
-    return () => clearInterval(interval);
-  }, [fetchAnalytics]);
+    return () => {
+      clearInterval(interval);
+      // Invalidate any in-flight request so it cannot update state
+      // after unmount.
+      requestIdRef.current += 1;
+    };
+  }, [runRequest, fetchAnalytics]);
 
   const formatTime = (date) =>
     new Date(date).toLocaleTimeString("en-IN", {
@@ -236,15 +280,6 @@ export default function Analytics() {
     loadedCheckCount > 0
       ? (failedChecks / loadedCheckCount) * 100
       : null;
-
-  const averageResponseTime =
-    loadedCheckCount > 0
-      ? healthChecks.reduce(
-          (total, check) =>
-            total + Number(check.response_time_ms || 0),
-          0
-        ) / loadedCheckCount
-      : 0;
 
   const openIncidents = incidents.filter(
     (incident) => incident.status === "open"

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { X, ShieldAlert, Save, Loader2 } from "lucide-react";
 import { updateIncident } from "../../api/incidents";
 
@@ -8,18 +8,16 @@ export default function EditIncidentModal({
   onClose,
   onUpdated,
 }) {
-  const [severity, setSeverity] = useState("low");
-  const [status, setStatus] = useState("open");
+  const [severity, setSeverity] = useState(
+    incident?.severity || "low"
+  );
+
+  const [status, setStatus] = useState(
+    incident?.status || "open"
+  );
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (incident) {
-      setSeverity(incident.severity || "low");
-      setStatus(incident.status || "open");
-      setError("");
-    }
-  }, [incident]);
 
   if (!incident) return null;
 
@@ -87,6 +85,7 @@ export default function EditIncidentModal({
             <label className="mb-2 block text-sm font-medium text-text">
               Incident Title
             </label>
+
             <div className="rounded-button border border-panel-border bg-page px-4 py-3 text-sm text-muted">
               {incident.title}
             </div>

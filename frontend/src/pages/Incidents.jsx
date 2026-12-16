@@ -21,6 +21,7 @@ import { getIncidents } from "../api/incidents";
 import EditIncidentModal from "../components/modals/EditIncidentModal";
 import DeleteIncidentModal from "../components/modals/DeleteIncidentModal";
 
+
 function SeverityBadge({ severity }) {
   const styles = {
     critical: "bg-critical-bg text-critical border-critical/20",
@@ -32,26 +33,34 @@ function SeverityBadge({ severity }) {
   const value = (severity || "low").toLowerCase();
 
   return (
-    <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase ${styles[value] || styles.low}`}>
+    <span
+      className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase ${
+        styles[value] || styles.low
+      }`}
+    >
       {value}
     </span>
   );
 }
 
+
 function IncidentStatus({ status }) {
   const resolved = status === "resolved";
 
   return (
-    <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
-      resolved
-        ? "border-healthy/20 bg-healthy-bg text-healthy"
-        : "border-critical/20 bg-critical-bg text-critical"
-    }`}>
+    <span
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
+        resolved
+          ? "border-healthy/20 bg-healthy-bg text-healthy"
+          : "border-critical/20 bg-critical-bg text-critical"
+      }`}
+    >
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
       {resolved ? "RESOLVED" : "OPEN"}
     </span>
   );
 }
+
 
 function IncidentDetailsModal({ incident, onClose, formatDate }) {
   if (!incident) return null;
@@ -72,7 +81,10 @@ function IncidentDetailsModal({ incident, onClose, formatDate }) {
             </div>
 
             <div>
-              <h2 className="font-semibold text-text">Incident Details</h2>
+              <h2 className="font-semibold text-text">
+                Incident Details
+              </h2>
+
               <p className="mt-1 text-xs text-muted">
                 Incident #{incident.id}
               </p>
@@ -93,6 +105,7 @@ function IncidentDetailsModal({ incident, onClose, formatDate }) {
             <p className="text-xs uppercase tracking-wider text-muted">
               Incident Title
             </p>
+
             <h3 className="mt-2 text-lg font-semibold text-text">
               {incident.title}
             </h3>
@@ -101,8 +114,10 @@ function IncidentDetailsModal({ incident, onClose, formatDate }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-panel-border bg-page p-4">
               <div className="flex items-center gap-2 text-xs text-muted">
-                <Hash size={15} /> Incident ID
+                <Hash size={15} />
+                Incident ID
               </div>
+
               <p className="mt-2 font-mono text-sm text-text">
                 #{incident.id}
               </p>
@@ -110,22 +125,30 @@ function IncidentDetailsModal({ incident, onClose, formatDate }) {
 
             <div className="rounded-xl border border-panel-border bg-page p-4">
               <div className="flex items-center gap-2 text-xs text-muted">
-                <Server size={15} /> Application ID
+                <Server size={15} />
+                Application ID
               </div>
+
               <p className="mt-2 font-mono text-sm text-text">
                 #{incident.application_id}
               </p>
             </div>
 
             <div className="rounded-xl border border-panel-border bg-page p-4">
-              <p className="text-xs text-muted">Severity</p>
+              <p className="text-xs text-muted">
+                Severity
+              </p>
+
               <div className="mt-3">
                 <SeverityBadge severity={incident.severity} />
               </div>
             </div>
 
             <div className="rounded-xl border border-panel-border bg-page p-4">
-              <p className="text-xs text-muted">Current Status</p>
+              <p className="text-xs text-muted">
+                Current Status
+              </p>
+
               <div className="mt-3">
                 <IncidentStatus status={incident.status} />
               </div>
@@ -134,8 +157,10 @@ function IncidentDetailsModal({ incident, onClose, formatDate }) {
 
           <div>
             <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-muted">
-              <FileText size={15} /> Description
+              <FileText size={15} />
+              Description
             </div>
+
             <p className="mt-2 rounded-xl border border-panel-border bg-page p-4 text-sm leading-6 text-text">
               {incident.description || "No description available."}
             </p>
@@ -144,8 +169,10 @@ function IncidentDetailsModal({ incident, onClose, formatDate }) {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <div className="flex items-center gap-2 text-xs text-muted">
-                <Calendar size={15} /> Opened At
+                <Calendar size={15} />
+                Opened At
               </div>
+
               <p className="mt-2 text-sm text-text">
                 {formatDate(incident.opened_at)}
               </p>
@@ -153,8 +180,10 @@ function IncidentDetailsModal({ incident, onClose, formatDate }) {
 
             <div>
               <div className="flex items-center gap-2 text-xs text-muted">
-                <Clock3 size={15} /> Resolved At
+                <Clock3 size={15} />
+                Resolved At
               </div>
+
               <p className="mt-2 text-sm text-text">
                 {formatDate(incident.resolved_at)}
               </p>
@@ -175,6 +204,7 @@ function IncidentDetailsModal({ incident, onClose, formatDate }) {
   );
 }
 
+
 export default function Incidents() {
   const [incidents, setIncidents] = useState([]);
   const [total, setTotal] = useState(0);
@@ -190,6 +220,8 @@ export default function Incidents() {
   const [editingIncident, setEditingIncident] = useState(null);
   const [deletingIncident, setDeletingIncident] = useState(null);
 
+
+  // Manual refresh, retry and post-update fetching.
   const fetchIncidents = useCallback(async (isRefresh = false) => {
     try {
       if (isRefresh) {
@@ -198,8 +230,6 @@ export default function Incidents() {
         setLoading(true);
       }
 
-      setError("");
-
       const response = await getIncidents({
         status: statusFilter,
         severity: severityFilter,
@@ -207,17 +237,55 @@ export default function Incidents() {
 
       setIncidents(response.incidents || []);
       setTotal(response.total || 0);
+      setError("");
+
     } catch {
-      setError("Unable to load incidents. Please check your backend.");
+      setError(
+        "Unable to load incidents. Please check your backend."
+      );
+
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, [statusFilter, severityFilter]);
 
+
+  // Initial loading and automatic filter-based fetching.
+  // State updates happen in asynchronous callbacks, not directly
+  // inside the effect body.
   useEffect(() => {
-    fetchIncidents();
-  }, [fetchIncidents]);
+    let isActive = true;
+
+    getIncidents({
+      status: statusFilter,
+      severity: severityFilter,
+    })
+      .then((response) => {
+        if (!isActive) return;
+
+        setIncidents(response.incidents || []);
+        setTotal(response.total || 0);
+        setError("");
+      })
+      .catch(() => {
+        if (!isActive) return;
+
+        setError(
+          "Unable to load incidents. Please check your backend."
+        );
+      })
+      .finally(() => {
+        if (!isActive) return;
+
+        setLoading(false);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [statusFilter, severityFilter]);
+
 
   const formatDate = (date) => {
     if (!date) return "--";
@@ -231,6 +299,7 @@ export default function Incidents() {
     });
   };
 
+
   const openCount = incidents.filter(
     (incident) => incident.status === "open"
   ).length;
@@ -243,6 +312,7 @@ export default function Incidents() {
     (incident) => incident.severity === "critical"
   ).length;
 
+
   return (
     <div className="space-y-8">
 
@@ -251,6 +321,7 @@ export default function Incidents() {
         <div>
           <div className="mb-2 flex items-center gap-2">
             <ShieldAlert size={16} className="text-cyan" />
+
             <span className="text-xs font-semibold uppercase tracking-widest text-cyan">
               Operations
             </span>
@@ -274,59 +345,96 @@ export default function Incidents() {
             size={15}
             className={refreshing ? "animate-spin" : ""}
           />
+
           Refresh
         </button>
       </div>
 
+
       {/* Incident Statistics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
         <div className="rounded-card border border-panel-border bg-panel p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted">Total Incidents</p>
+            <p className="text-sm text-muted">
+              Total Incidents
+            </p>
+
             <ShieldAlert size={20} className="text-cyan" />
           </div>
+
           <h2 className="mt-4 font-mono text-3xl font-semibold text-text">
             {total}
           </h2>
-          <p className="mt-2 text-xs text-muted">Matching current filters</p>
+
+          <p className="mt-2 text-xs text-muted">
+            Matching current filters
+          </p>
         </div>
+
 
         <div className="rounded-card border border-panel-border bg-panel p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted">Open Incidents</p>
+            <p className="text-sm text-muted">
+              Open Incidents
+            </p>
+
             <AlertTriangle size={20} className="text-critical" />
           </div>
+
           <h2 className="mt-4 font-mono text-3xl font-semibold text-critical">
             {openCount}
           </h2>
-          <p className="mt-2 text-xs text-muted">Awaiting resolution</p>
+
+          <p className="mt-2 text-xs text-muted">
+            Awaiting resolution
+          </p>
         </div>
+
 
         <div className="rounded-card border border-panel-border bg-panel p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted">Resolved Incidents</p>
+            <p className="text-sm text-muted">
+              Resolved Incidents
+            </p>
+
             <CheckCircle2 size={20} className="text-healthy" />
           </div>
+
           <h2 className="mt-4 font-mono text-3xl font-semibold text-healthy">
             {resolvedCount}
           </h2>
-          <p className="mt-2 text-xs text-muted">Successfully resolved</p>
+
+          <p className="mt-2 text-xs text-muted">
+            Successfully resolved
+          </p>
         </div>
+
 
         <div className="rounded-card border border-panel-border bg-panel p-5">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted">Critical Incidents</p>
+            <p className="text-sm text-muted">
+              Critical Incidents
+            </p>
+
             <Clock3 size={20} className="text-warning" />
           </div>
+
           <h2 className="mt-4 font-mono text-3xl font-semibold text-warning">
             {criticalCount}
           </h2>
-          <p className="mt-2 text-xs text-muted">In loaded results</p>
+
+          <p className="mt-2 text-xs text-muted">
+            In loaded results
+          </p>
         </div>
+
       </div>
+
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-panel-border bg-panel p-4">
+
         <div className="flex items-center gap-2 text-sm text-muted">
           <Filter size={16} />
           Filters
@@ -363,13 +471,19 @@ export default function Incidents() {
         >
           Clear Filters
         </button>
+
       </div>
+
 
       {/* Incident Table */}
       <div className="overflow-hidden rounded-card border border-panel-border bg-panel">
+
         <div className="flex items-center justify-between border-b border-panel-border px-5 py-4">
           <div>
-            <h2 className="font-semibold text-text">Incident History</h2>
+            <h2 className="font-semibold text-text">
+              Incident History
+            </h2>
+
             <p className="mt-1 text-xs text-muted">
               Live incident records from FastAPI
             </p>
@@ -380,13 +494,16 @@ export default function Incidents() {
           </span>
         </div>
 
+
         {loading ? (
           <div className="p-10 text-center text-sm text-muted">
             Loading incidents...
           </div>
+
         ) : error ? (
           <div className="p-10 text-center text-sm text-critical">
             {error}
+
             <button
               onClick={() => fetchIncidents()}
               className="ml-2 underline"
@@ -394,17 +511,27 @@ export default function Incidents() {
               Try again
             </button>
           </div>
+
         ) : incidents.length === 0 ? (
           <div className="p-10 text-center">
-            <CheckCircle2 size={30} className="mx-auto text-healthy" />
-            <p className="mt-3 font-medium text-text">No incidents found</p>
+            <CheckCircle2
+              size={30}
+              className="mx-auto text-healthy"
+            />
+
+            <p className="mt-3 font-medium text-text">
+              No incidents found
+            </p>
+
             <p className="mt-1 text-sm text-muted">
               No incidents match your selected filters.
             </p>
           </div>
+
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1150px] text-left">
+
               <thead className="bg-page/60 text-xs uppercase tracking-wider text-muted">
                 <tr>
                   <th className="px-5 py-4 font-medium">Incident</th>
@@ -417,40 +544,49 @@ export default function Incidents() {
                 </tr>
               </thead>
 
+
               <tbody className="divide-y divide-panel-border">
                 {incidents.map((incident) => (
                   <tr
                     key={incident.id}
                     className="transition-colors hover:bg-page/40"
                   >
+
                     <td className="max-w-[300px] px-5 py-4">
                       <p className="text-sm font-semibold text-text">
                         {incident.title}
                       </p>
+
                       <p className="mt-1 text-xs text-muted">
                         #{incident.id} · {incident.description}
                       </p>
                     </td>
 
+
                     <td className="px-5 py-4 font-mono text-sm text-muted">
                       #{incident.application_id}
                     </td>
+
 
                     <td className="px-5 py-4">
                       <SeverityBadge severity={incident.severity} />
                     </td>
 
+
                     <td className="px-5 py-4">
                       <IncidentStatus status={incident.status} />
                     </td>
+
 
                     <td className="px-5 py-4 text-xs text-muted">
                       {formatDate(incident.opened_at)}
                     </td>
 
+
                     <td className="px-5 py-4 text-xs text-muted">
                       {formatDate(incident.resolved_at)}
                     </td>
+
 
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-2">
@@ -465,6 +601,7 @@ export default function Incidents() {
                           View
                         </button>
 
+
                         {/* Edit */}
                         <button
                           onClick={() => setEditingIncident(incident)}
@@ -474,6 +611,7 @@ export default function Incidents() {
                           <Pencil size={14} />
                           Edit
                         </button>
+
 
                         {/* Delete */}
                         <button
@@ -487,13 +625,17 @@ export default function Incidents() {
 
                       </div>
                     </td>
+
                   </tr>
                 ))}
               </tbody>
+
             </table>
           </div>
         )}
+
       </div>
+
 
       {/* View Details Modal */}
       <IncidentDetailsModal
@@ -502,12 +644,17 @@ export default function Incidents() {
         formatDate={formatDate}
       />
 
+
       {/* Edit Modal */}
-      <EditIncidentModal
-        incident={editingIncident}
-        onClose={() => setEditingIncident(null)}
-        onUpdated={() => fetchIncidents(true)}
-      />
+      {editingIncident && (
+        <EditIncidentModal
+          key={editingIncident.id}
+          incident={editingIncident}
+          onClose={() => setEditingIncident(null)}
+          onUpdated={() => fetchIncidents(true)}
+        />
+      )}
+
 
       {/* Delete Confirmation Modal */}
       <DeleteIncidentModal

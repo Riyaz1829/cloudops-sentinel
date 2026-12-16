@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   RefreshCw,
@@ -42,25 +42,46 @@ function StatusBadge({ status }) {
 export default function HealthMonitoring() {
   const [applications, setApplications] = useState([]);
   const [selectedId, setSelectedId] = useState("");
-  const [history, setHistory] = useState([]);
-  const [totalChecks, setTotalChecks] = useState(0);
+  // The last loaded history, tagged with the application it belongs to.
+  const [historyResult, setHistoryResult] = useState({
+    applicationId: "",
+    checks: [],
+    total: 0,
+  });
 
   const [loading, setLoading] = useState(true);
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyRefreshing, setHistoryRefreshing] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  // Derived values: with no application selected there is no history.
+  const history = selectedId ? historyResult.checks : [];
+  const totalChecks = selectedId ? historyResult.total : 0;
+
+  // History is loading while the selected application's history has not
+  // arrived yet, or while a manual refresh is in progress.
+  const historyLoading =
+    historyRefreshing ||
+    (Boolean(selectedId) && historyResult.applicationId !== selectedId);
 
   const selectedApplication = applications.find(
     (app) => String(app.id) === String(selectedId)
   );
 
-  const fetchApplications = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
+  // Incremented for every new request and on unmount / selection change.
+  // A response is only applied if it belongs to the latest request.
+  const appsRequestIdRef = useRef(0);
+  const historyRequestIdRef = useRef(0);
 
+  // Loads applications. All state updates happen after an await,
+  // so it is safe to start from an effect.
+  const runApplicationsRequest = useCallback(async (requestId) => {
+    try {
       const response = await getApplications();
+
+      if (requestId !== appsRequestIdRef.current) return;
+
       const appList = response.applications || [];
 
       setApplications(appList);
@@ -73,44 +94,89 @@ export default function HealthMonitoring() {
         return appList.length ? String(appList[0].id) : "";
       });
     } catch {
+      if (requestId !== appsRequestIdRef.current) return;
+
       setError("Unable to load registered applications.");
     } finally {
-      setLoading(false);
+      if (requestId === appsRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
-  const fetchHistory = useCallback(async (applicationId) => {
-    if (!applicationId) return;
+  // Used after a manual health check.
+  const fetchApplications = useCallback(() => {
+    setLoading(true);
+    setError("");
+
+    appsRequestIdRef.current += 1;
+    return runApplicationsRequest(appsRequestIdRef.current);
+  }, [runApplicationsRequest]);
+
+  // Loads history for one application. All state updates happen after
+  // an await, so it is safe to start from an effect.
+  const runHistoryRequest = useCallback(async (applicationId, requestId) => {
+    const key = String(applicationId);
 
     try {
-      setHistoryLoading(true);
-      setError("");
-
       const response = await getHealthCheckHistory(applicationId);
 
-      setHistory(response.health_checks || []);
-      setTotalChecks(response.total_checks || 0);
+      if (requestId !== historyRequestIdRef.current) return;
+
+      setHistoryResult({
+        applicationId: key,
+        checks: response.health_checks || [],
+        total: response.total_checks || 0,
+      });
     } catch {
+      if (requestId !== historyRequestIdRef.current) return;
+
       setError("Unable to load health-check history.");
-      setHistory([]);
-      setTotalChecks(0);
+      setHistoryResult({ applicationId: key, checks: [], total: 0 });
     } finally {
-      setHistoryLoading(false);
+      if (requestId === historyRequestIdRef.current) {
+        setHistoryRefreshing(false);
+      }
     }
   }, []);
 
-  useEffect(() => {
-    fetchApplications();
-  }, [fetchApplications]);
+  // Used by the Refresh History button and after a manual health check.
+  const fetchHistory = useCallback(
+    (applicationId) => {
+      if (!applicationId) return;
+
+      setHistoryRefreshing(true);
+      setError("");
+
+      historyRequestIdRef.current += 1;
+      return runHistoryRequest(applicationId, historyRequestIdRef.current);
+    },
+    [runHistoryRequest]
+  );
 
   useEffect(() => {
-    if (selectedId) {
-      fetchHistory(selectedId);
-    } else {
-      setHistory([]);
-      setTotalChecks(0);
-    }
-  }, [selectedId, fetchHistory]);
+    // Initial load: `loading` already starts as true and `error` as "".
+    appsRequestIdRef.current += 1;
+    runApplicationsRequest(appsRequestIdRef.current);
+
+    return () => {
+      appsRequestIdRef.current += 1;
+    };
+  }, [runApplicationsRequest]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+
+    // The loading indicator is derived from historyResult, so no
+    // synchronous state update is needed before the request.
+    historyRequestIdRef.current += 1;
+    runHistoryRequest(selectedId, historyRequestIdRef.current);
+
+    return () => {
+      // Drop responses for the previous selection, or after unmount.
+      historyRequestIdRef.current += 1;
+    };
+  }, [selectedId, runHistoryRequest]);
 
   const handleManualCheck = async () => {
     if (!selectedId) return;
@@ -220,6 +286,7 @@ export default function HealthMonitoring() {
           value={selectedId}
           onChange={(event) => {
             setMessage("");
+            setError("");
             setSelectedId(event.target.value);
           }}
           disabled={loading || applications.length === 0}

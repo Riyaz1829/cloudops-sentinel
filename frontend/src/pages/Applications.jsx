@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Server,
   RefreshCw,
@@ -47,8 +47,35 @@ export default function Applications() {
   const [selectedApplication, setSelectedApplication] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
-  const fetchApplications = useCallback(async (isRefresh = false) => {
+  // Incremented for every new request and on unmount. A response is only
+  // applied if it belongs to the latest request, so stale or post-unmount
+  // responses never overwrite newer state.
+  const requestIdRef = useRef(0);
+
+  // Runs one load and applies the result. All state updates here happen
+  // after an await, so it is safe to start from an effect.
+  const runRequest = useCallback(async (requestId) => {
     try {
+      const response = await getApplications();
+
+      if (requestId !== requestIdRef.current) return;
+
+      setApplications(response.applications || []);
+    } catch {
+      if (requestId !== requestIdRef.current) return;
+
+      setError("Unable to load applications. Please check your backend.");
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, []);
+
+  // Used by the Refresh / Retry buttons and after create, update or delete.
+  const fetchApplications = useCallback(
+    (isRefresh = false) => {
       if (isRefresh) {
         setRefreshing(true);
       } else {
@@ -57,19 +84,24 @@ export default function Applications() {
 
       setError("");
 
-      const response = await getApplications();
-      setApplications(response.applications || []);
-    } catch {
-      setError("Unable to load applications. Please check your backend.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      requestIdRef.current += 1;
+      return runRequest(requestIdRef.current);
+    },
+    [runRequest]
+  );
 
   useEffect(() => {
-    fetchApplications();
-  }, [fetchApplications]);
+    // Initial load: `loading` already starts as true and `error` as "",
+    // so no synchronous state update is needed before the request.
+    requestIdRef.current += 1;
+    runRequest(requestIdRef.current);
+
+    return () => {
+      // Invalidate any in-flight request so it cannot update state
+      // after unmount.
+      requestIdRef.current += 1;
+    };
+  }, [runRequest]);
 
   const formatDate = (date) => {
     if (!date) return "Not available";
